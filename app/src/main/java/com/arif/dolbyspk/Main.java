@@ -38,7 +38,21 @@ public class Main implements IXposedHookLoadPackage {
                 if ((Integer) param.getResult() == 0x2) param.setResult(0x8);
             }
         });
-        log("v4 hooks installed");
+        // Samsung-only method. 4 means wired headphones/headset under either numbering.
+        try {
+            int n = XposedBridge.hookAllMethods(AudioManager.class, "semGetCurrentDeviceType",
+                    new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    log("semGetCurrentDeviceType was " + param.getResult());
+                    if (Integer.valueOf(2).equals(param.getResult())) param.setResult(4);
+                }
+            }).size();
+            log("semGetCurrentDeviceType methods: " + n);
+        } catch (Throwable t) {
+            log("sem: " + t);
+        }
+        log("v5 hooks installed");
     }
 
     private static void hook(Class<?> c, String name, Object... typesAndCallback) {
