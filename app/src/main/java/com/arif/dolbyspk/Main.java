@@ -20,7 +20,7 @@ public class Main implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
-        if (!"com.android.settings".equals(lpparam.packageName)) return;
+        if (!"com.sec.android.app.soundalive".equals(lpparam.packageName)) return;
         try {
             XposedHelpers.findAndHookMethod("androidx.preference.Preference",
                     lpparam.classLoader, "isEnabled", new XC_MethodHook() {
