@@ -1,56 +1,55 @@
 package com.arif.dolbyspk;
 
-import android.view.View;
-import android.view.ViewGroup;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
+/** Makes SoundAlive believe wired headphones are connected. Only framework methods are hooked. */
 public class Main implements IXposedHookLoadPackage {
-    private static void enable(View v) {
-        v.setEnabled(true);
-        v.setAlpha(1f);
-        if (v instanceof ViewGroup) {
-            ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) enable(g.getChildAt(i));
-        }
-    }
-
     @Override
     public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lpparam) {
         if (!"com.sec.android.app.soundalive".equals(lpparam.packageName)) return;
+
+        hook(AudioDeviceInfo.class, "getType", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if ((Integer) param.getResult() == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) {
+                    log("getType speaker -> headphones");
+                    param.setResult(AudioDeviceInfo.TYPE_WIRED_HEADPHONES);
+                }
+            }
+        });
+        hook(AudioManager.class, "isWiredHeadsetOn", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                log("isWiredHeadsetOn -> true");
+                param.setResult(true);
+            }
+        });
+        hook(AudioManager.class, "getDevicesForStream", int.class, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                log("getDevicesForStream was " + param.getResult());
+                // 0x2 = speaker, 0x8 = wired headphone
+                if ((Integer) param.getResult() == 0x2) param.setResult(0x8);
+            }
+        });
+        log("v4 hooks installed");
+    }
+
+    private static void hook(Class<?> c, String name, Object... typesAndCallback) {
         try {
-            XposedHelpers.findAndHookMethod("androidx.preference.Preference",
-                    lpparam.classLoader, "isEnabled", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    Object key = XposedHelpers.callMethod(param.thisObject, "getKey");
-                    if (key != null && key.toString().toLowerCase().contains("dolby")) {
-                        XposedBridge.log("DolbySpk: enable " + key);
-                        param.setResult(true);
-                    }
-                }
-            });
-            XposedHelpers.findAndHookMethod("androidx.preference.Preference",
-                    lpparam.classLoader, "onBindViewHolder",
-                    "androidx.preference.PreferenceViewHolder", new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    Object key = XposedHelpers.callMethod(param.thisObject, "getKey");
-                    Object title = XposedHelpers.callMethod(param.thisObject, "getTitle");
-                    XposedBridge.log("DolbySpk: bind " + key + " | " + title
-                            + " | " + param.thisObject.getClass().getName());
-                    if (String.valueOf(key).toLowerCase().contains("dolby")
-                            || String.valueOf(title).contains("Dolby")) {
-                        enable((View) XposedHelpers.getObjectField(param.args[0], "itemView"));
-                    }
-                }
-            });
-            XposedBridge.log("DolbySpk: hook installed");
+            XposedHelpers.findAndHookMethod(c, name, typesAndCallback);
         } catch (Throwable t) {
-            XposedBridge.log("DolbySpk: " + t);
+            log(name + ": " + t);
         }
+    }
+
+    private static void log(String s) {
+        XposedBridge.log("DolbySpk: " + s);
     }
 }
